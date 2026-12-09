@@ -567,14 +567,16 @@
         const approvedCount = usersArr.filter((u) => u.status === "Approved").length;
         const rejectedCount = usersArr.filter((u) => u.status === "Rejected").length;
         const pendingCount = usersArr.filter((u) => u.status === "Started" || u.status === "Pending Review").length;
-        const earnedForLink = matchingClaims.length
+        const rawEarnedForLink = matchingClaims.length
           ? roundMoney(matchingClaims.reduce((sum, cl) => sum + roundMoney(cl.amount), 0))
           : roundMoney(approvedCount * roundMoney(link.influencerCommission));
+        const linkOffset = roundMoney(link.displayTotalOffset || 0);
+        const earnedForLink = Math.max(0, roundMoney(rawEarnedForLink + linkOffset));
 
         totalStartedAll += startedCount;
         totalApprovedAll += approvedCount;
         totalPendingAll += pendingCount;
-        totalEarnedAll = roundMoney(totalEarnedAll + earnedForLink);
+        totalEarnedAll = Math.max(0, roundMoney(totalEarnedAll + earnedForLink));
 
         const isExpanded = expandedLinkUsers.has(code);
 
