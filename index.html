@@ -187,6 +187,7 @@
     const { FieldValue } = firebase.firestore;
 
     let liveOffers = [];
+    let vipOfferConfigs = {};
     let currentCreator = null;
     let creatorLinks = [];
     let creatorUserTasks = [];
@@ -229,21 +230,44 @@
         : "py-2.5 px-4 rounded-xl text-xs sm:text-sm font-extrabold text-slate-600 hover:bg-slate-100 transition cursor-pointer flex items-center justify-center gap-2";
     }
 
+    function getEffectiveVipOfferPool(offer) {
+      if (!offer) return 0;
+      const cfg = vipOfferConfigs[String(offer.id)];
+      if (cfg && cfg.vipPoolAmount !== undefined && cfg.vipPoolAmount !== null && Number.isFinite(Number(cfg.vipPoolAmount))) {
+        return roundMoney(cfg.vipPoolAmount);
+      }
+      return roundMoney(offer.reward);
+    }
+
+    function renderPortalOfferSelect() {
+      const sel = document.getElementById("c-offer");
+      if (!sel) return;
+      const prev = sel.value;
+      if (!liveOffers.length) {
+        sel.innerHTML = `<option value="">No active offers available</option>`;
+      } else {
+        sel.innerHTML = liveOffers
+          .map((o) => {
+            const pool = getEffectiveVipOfferPool(o);
+            return `<option value="${esc(o.id)}">${esc(o.name || o.title || o.id)} (VIP Pool: ${fmtMoney(pool)})</option>`;
+          })
+          .join("");
+        if (prev && liveOffers.some((o) => String(o.id) === String(prev))) sel.value = prev;
+      }
+      updateCreatorPreview();
+    }
+
     function startOffersListener() {
+      db.collection("vipOfferConfigs").onSnapshot((snap) => {
+        const nextCfg = {};
+        snap.docs.forEach((d) => { nextCfg[String(d.id)] = d.data() || {}; });
+        vipOfferConfigs = nextCfg;
+        renderPortalOfferSelect();
+      });
       db.collection("offers").where("active", "==", true).onSnapshot((snap) => {
         document.getElementById("live-sync-badge").textContent = "Live Sync";
         liveOffers = snap.docs.map((d) => ({ id: d.id, ...d.data() }));
-        const sel = document.getElementById("c-offer");
-        const prev = sel.value;
-        if (!liveOffers.length) {
-          sel.innerHTML = `<option value="">No active offers available</option>`;
-        } else {
-          sel.innerHTML = liveOffers
-            .map((o) => `<option value="${esc(o.id)}">${esc(o.name || o.title || o.id)} (Max Pool: ${fmtMoney(o.reward)})</option>`)
-            .join("");
-          if (prev && liveOffers.some((o) => String(o.id) === String(prev))) sel.value = prev;
-        }
-        updateCreatorPreview();
+        renderPortalOfferSelect();
       });
     }
 
@@ -258,11 +282,11 @@
         box.textContent = "Select an offer to see payout split details.";
         return;
       }
-      const base = roundMoney(offer.reward);
+      const base = getEffectiveVipOfferPool(offer);
       const total = roundMoney(uAmt + iAmt);
       const over = total > base;
       box.innerHTML = `
-        Offer Total Pool: <strong>${fmtMoney(base)}</strong> •
+        VIP Editable Pool: <strong>${fmtMoney(base)}</strong> •
         Combined Split (User + You): <strong class="${over ? "text-rose-600" : "text-emerald-700"}">${fmtMoney(total)}</strong>
         ${over ? `<span class="block text-rose-600 font-bold mt-1">Total payout (${fmtMoney(total)}) offer limit (${fmtMoney(base)}) se zyada nahi ho sakta.</span>` : ""}
       `;
@@ -692,8 +716,9 @@
 
       const offer = liveOffers.find((o) => String(o.id) === String(offerId));
       if (!offer) return alert("Offer not found.");
-      if (roundMoney(userReward + influencerCommission) > roundMoney(offer.reward)) {
-        return alert(`Combined payout (${fmtMoney(userReward + influencerCommission)}) offer base reward (${fmtMoney(offer.reward)}) se zyada nahi ho sakta.`);
+      const vipLimit = getEffectiveVipOfferPool(offer);
+      if (roundMoney(userReward + influencerCommission) > vipLimit) {
+        return alert(`Combined payout (${fmtMoney(userReward + influencerCommission)}) VIP pool (${fmtMoney(vipLimit)}) se zyada nahi ho sakta.`);
       }
 
       btn.disabled = true;
