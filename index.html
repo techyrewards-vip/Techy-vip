@@ -32,26 +32,47 @@
       </p>
     </div>
 
-    <!-- Step 1: Creator Account Verification -->
+    <!-- Step 1: Creator Account Verification (Saved After One-Time Verify) -->
     <div class="bg-white rounded-3xl p-5 border border-slate-200/80 shadow-2xs space-y-3">
-      <div class="flex items-center justify-between">
-        <label class="text-xs font-extrabold uppercase tracking-wider text-slate-700">
-          Step 1: Verify Your Creator User ID
-        </label>
-        <span id="creator-wallet-pill" class="hidden px-3 py-1 rounded-full text-xs font-extrabold bg-emerald-50 text-emerald-700 border border-emerald-200">
-          Wallet: ₹0
-        </span>
+      <div class="flex flex-wrap items-center justify-between gap-2">
+        <div class="flex items-center gap-2">
+          <label class="text-xs font-extrabold uppercase tracking-wider text-slate-700">
+            Step 1: Creator Account
+          </label>
+          <span id="creator-saved-badge" class="hidden px-2.5 py-0.5 rounded-full text-[10px] font-extrabold bg-emerald-100 text-emerald-800 border border-emerald-200">
+            Saved ✓
+          </span>
+        </div>
+        <div class="flex items-center gap-2">
+          <span id="creator-wallet-pill" class="hidden px-3 py-1 rounded-full text-xs font-extrabold bg-emerald-50 text-emerald-700 border border-emerald-200">
+            Wallet: ₹0
+          </span>
+          <button type="button" id="change-creator-id-btn" onclick="openChangeCreatorId()" class="hidden px-2.5 py-1 rounded-xl text-[11px] font-bold bg-slate-100 hover:bg-slate-200 text-slate-700 transition cursor-pointer">
+            Change ID
+          </button>
+        </div>
       </div>
-      <div class="flex flex-col sm:flex-row gap-2.5">
+
+      <!-- Saved Verified Card (Shown automatically after one-time verification) -->
+      <div id="creator-verified-card" class="hidden rounded-2xl bg-emerald-50/70 border border-emerald-200/90 px-4 py-3 flex flex-wrap items-center justify-between gap-2">
+        <div class="min-w-0">
+          <p id="creator-verified-name" class="text-sm font-extrabold text-slate-900 truncate"></p>
+          <p id="creator-verified-meta" class="text-[11px] font-mono text-emerald-800 truncate"></p>
+        </div>
+        <span class="text-[11px] font-bold text-emerald-700">Auto-logged in</span>
+      </div>
+
+      <!-- ID Entry Row (Shown on first visit or when clicking Change ID) -->
+      <div id="creator-id-input-row" class="flex flex-col sm:flex-row gap-2.5">
         <input type="text" id="c-userid" placeholder="Enter your registered User ID (e.g. 6012312750)"
           class="flex-1 px-4 py-2.5 text-xs sm:text-sm font-mono bg-slate-50 border border-slate-200 rounded-2xl focus:outline-none focus:border-emerald-500" />
         <button type="button" onclick="loadCreatorDashboard()"
           class="px-5 py-2.5 rounded-2xl text-xs sm:text-sm font-extrabold bg-slate-900 hover:bg-emerald-600 text-white transition cursor-pointer shrink-0">
-          Load My Portal &amp; Reports
+          Verify &amp; Save ID
         </button>
       </div>
       <p id="c-user-status" class="text-xs text-slate-500">
-        Apni User ID daal kar button dabayein — aapke saare VIP links aur unke users ka report niche khul jayega.
+        Ek baar User ID verify karne ke baad yeh save ho jayegi — dubara verify karne ki zaroorat nahi padegi.
       </p>
     </div>
 
@@ -252,8 +273,64 @@
       activeUnsubscribers = [];
     }
 
-    async function loadCreatorDashboard() {
-      const uid = document.getElementById("c-userid").value.trim();
+    const SAVED_CREATOR_KEY = "techy_vip_verified_creator";
+
+    function getSavedCreatorProfile() {
+      try {
+        const raw = localStorage.getItem(SAVED_CREATOR_KEY);
+        if (raw) {
+          const parsed = JSON.parse(raw);
+          if (parsed && parsed.id) return parsed;
+        }
+      } catch (_) {}
+      const legacyUid = localStorage.getItem("techy_vip_creator_uid");
+      if (legacyUid) return { id: String(legacyUid).trim(), name: "", deviceId: "" };
+      return null;
+    }
+
+    function saveVerifiedCreatorProfile(profile) {
+      try {
+        localStorage.setItem(SAVED_CREATOR_KEY, JSON.stringify(profile));
+        localStorage.setItem("techy_vip_creator_uid", profile.id);
+      } catch (_) {}
+    }
+
+    function setVerifiedCreatorUI(profile, isVerified) {
+      const card = document.getElementById("creator-verified-card");
+      const inputRow = document.getElementById("creator-id-input-row");
+      const savedBadge = document.getElementById("creator-saved-badge");
+      const changeBtn = document.getElementById("change-creator-id-btn");
+      const nameEl = document.getElementById("creator-verified-name");
+      const metaEl = document.getElementById("creator-verified-meta");
+
+      if (isVerified && profile) {
+        if (card) card.classList.remove("hidden");
+        if (inputRow) inputRow.classList.add("hidden");
+        if (savedBadge) savedBadge.classList.remove("hidden");
+        if (changeBtn) changeBtn.classList.remove("hidden");
+        if (nameEl) nameEl.textContent = profile.name || `User ${profile.id}`;
+        if (metaEl) metaEl.textContent = `User ID: ${profile.id}`;
+      } else {
+        if (card) card.classList.add("hidden");
+        if (inputRow) inputRow.classList.remove("hidden");
+        if (savedBadge) savedBadge.classList.add("hidden");
+        if (changeBtn) changeBtn.classList.add("hidden");
+      }
+    }
+
+    function openChangeCreatorId() {
+      const inputRow = document.getElementById("creator-id-input-row");
+      const inp = document.getElementById("c-userid");
+      if (inputRow) inputRow.classList.remove("hidden");
+      if (inp) {
+        inp.value = currentCreator?.id || "";
+        inp.focus();
+      }
+    }
+
+    async function loadCreatorDashboard(overrideUid = null, silentAuto = false) {
+      const rawInputVal = overrideUid !== null ? String(overrideUid) : String(document.getElementById("c-userid").value || "");
+      const uid = rawInputVal.trim();
       const statusEl = document.getElementById("c-user-status");
       const walletPill = document.getElementById("creator-wallet-pill");
 
@@ -263,9 +340,20 @@
         return;
       }
 
-      localStorage.setItem("techy_vip_creator_uid", uid);
-      statusEl.textContent = "Verifying creator profile & syncing live reports...";
-      statusEl.className = "text-xs text-slate-500 font-semibold";
+      const savedProfile = getSavedCreatorProfile();
+      if (silentAuto && savedProfile && String(savedProfile.id) === uid && savedProfile.name) {
+        currentCreator = {
+          id: uid,
+          name: savedProfile.name,
+          deviceId: savedProfile.deviceId || ""
+        };
+        setVerifiedCreatorUI(currentCreator, true);
+        statusEl.textContent = "Saved creator ID active — syncing live reports...";
+        statusEl.className = "text-xs text-emerald-700 font-bold";
+      } else {
+        statusEl.textContent = "Verifying creator profile & syncing live reports...";
+        statusEl.className = "text-xs text-slate-500 font-semibold";
+      }
 
       try {
         const userSnap = await db.collection("users").doc(uid).get();
@@ -273,12 +361,14 @@
           statusEl.textContent = `User ID "${uid}" nahi mila. Pehle bot/app open karke register karein.`;
           statusEl.className = "text-xs text-rose-600 font-bold";
           walletPill.classList.add("hidden");
+          setVerifiedCreatorUI(null, false);
           return;
         }
         const uData = userSnap.data() || {};
         if (uData.suspended === true) {
           statusEl.textContent = "Aapka account suspended hai.";
           statusEl.className = "text-xs text-rose-600 font-bold";
+          setVerifiedCreatorUI(null, false);
           return;
         }
 
@@ -288,7 +378,10 @@
           deviceId: uData.boundDeviceId || ""
         };
 
-        statusEl.textContent = `Verified Creator: ${currentCreator.name} (ID: ${uid})`;
+        saveVerifiedCreatorProfile(currentCreator);
+        setVerifiedCreatorUI(currentCreator, true);
+
+        statusEl.textContent = `Verified & Saved: ${currentCreator.name} (ID: ${uid})`;
         statusEl.className = "text-xs text-emerald-700 font-extrabold";
 
         clearOldListeners();
@@ -648,10 +741,14 @@
     window.addEventListener("DOMContentLoaded", () => {
       if (window.lucide) lucide.createIcons();
       startOffersListener();
-      const savedUid = localStorage.getItem("techy_vip_creator_uid");
-      if (savedUid) {
-        document.getElementById("c-userid").value = savedUid;
-        loadCreatorDashboard();
+      const savedProfile = getSavedCreatorProfile();
+      if (savedProfile && savedProfile.id) {
+        document.getElementById("c-userid").value = savedProfile.id;
+        if (savedProfile.name) {
+          currentCreator = savedProfile;
+          setVerifiedCreatorUI(savedProfile, true);
+        }
+        loadCreatorDashboard(savedProfile.id, true);
       }
     });
   </script>
